@@ -1,0 +1,38 @@
+.app-nav {
+  display: flex;
+  align-items: center;
+  gap: 1.5rem;
+  padding: 0.875rem 1.5rem;
+  background: var(--color-surface);
+  border-bottom: 1px solid var(--color-border);
+  box-shadow: var(--shadow-sm);
+  position: sticky;
+  top: 0;
+  z-index: 10;
+}
+
+.app-nav__brand {
+  font-weight: 700;
+  font-size: 1.05rem;
+  color: var(--color-text);
+  margin-right: 1rem;
+}
+
+.app-nav__link {
+  color: var(--color-text-muted);
+  font-weight: 500;
+  padding: 0.35rem 0.6rem;
+  border-radius: 6px;
+  transition: background 0.15s, color 0.15s;
+}
+
+.app-nav__link:hover {
+  background: #eef2ff;
+  color: var(--color-primary);
+  text-decoration: none;
+}
+
+.app-nav__link.active {
+  color: var(--color-primary);
+  background: #eef2ff;
+}

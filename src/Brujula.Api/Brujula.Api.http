@@ -1,0 +1,11 @@
+@Brujula.Api_HostAddress = http://localhost:5172
+
+GET {{Brujula.Api_HostAddress}}/openapi/v1.json
+Accept: application/json
+
+###
+
+GET {{Brujula.Api_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###

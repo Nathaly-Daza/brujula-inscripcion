@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Brujula.Api/Brujula.Api.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Brujula.Api.Tests/Brujula.Api.Tests.csproj" />
+  </Folder>
+</Solution>
