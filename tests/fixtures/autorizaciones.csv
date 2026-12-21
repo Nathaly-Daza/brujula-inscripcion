@@ -1,0 +1,10 @@
+id,contacto_id,canal,tipo,version_politica,campana,origen,fecha_utc
+5001,1001,correo,otorga,PTD-2026-03,RC-2026,landing,2026-03-14T15:22:10Z
+5002,1001,whatsapp,otorga,PTD-2026-03,RC-2026,landing,2026-03-14T15:22:10Z
+5003,1001,correo,revoca,PTD-2026-03,,linea_servicio,2026-06-02T14:03:55Z
+5004,1001,correo,otorga,PTD-2026-03,BF-2026,landing,2026-11-27T19:02:11Z
+5005,1002,correo,otorga,PTD-2024-07,NAV-2025,landing,2025-11-02T22:05:41Z
+5006,1005,whatsapp,otorga,PTD-2024-07,VAC-2024,landing,2024-08-19T13:40:00Z
+5007,1005,whatsapp,revoca,PTD-2024-07,,linea_servicio,2025-01-10T16:20:00Z
+5008,1003,correo,otorga,PTD-2026-03,BF-2026,landing,2026-11-27T19:06:18Z
+5009,1004,correo,otorga,PTD-2026-03,BF-2026,landing,2026-11-27T19:06:24Z

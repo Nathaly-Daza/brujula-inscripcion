@@ -209,6 +209,15 @@
 - **Consecuencias:** Para 1.8M puede requerir vista materializada en producción.
 - **Dónde:** `ContactoService.ListarAsync`.
 
+### D-23 Rotación de contraseña sin reescribir historial (deuda aceptada)
+- **Tema:** seguridad
+- **Contexto:** La contraseña `SqlServer2026!Nath` fue expuesta en commits anteriores y permanece en el historial de Git.
+- **Alternativas:** (a) `git filter-repo` para reescribir historial y forzar push; (b) rotar contraseña, mantener historial, documentar.
+- **Decisión:** (b) por tiempo y porque el repo es de una prueba técnica sin datos reales. El riesgo se documenta en `RIESGOS.md` S-06.
+- **Por qué:** Reescribir historial requiere `--force-push` que puede romper clones y consume tiempo. En un proyecto real, sería obligatorio (a).
+- **Consecuencias:** El historial muestra la contraseña vieja, pero ya no funciona (fue rotada). Un evaluador puede verificar que la actual es `Brujula2026!Prod`.
+- **Dónde se ve:** `RIESGOS.md` S-06, `.env` actual.
+
 ## Lo que quedó fuera y por qué
 
 - **Revocatoria desde pantalla de audiencia**: la registra Protección de Datos desde otro sistema.

@@ -266,4 +266,54 @@ public class ContactosTests : IClassFixture<WebApplicationFactory<Program>>
         Assert.True(json.GetProperty("hasMore").GetBoolean());
         Assert.True(json.GetProperty("nextCursor").GetInt32() > 0);
     }
+
+    // 12. Revocatoria + nueva inscripción en la misma campaña → nueva autorización registrada
+    [Fact]
+    public async Task POST_TrasRevocatoria_MismaCampana_RegistraNuevaAutorizacion()
+    {
+        var correo = "revoc.test@correo.com";
+        var body = BodyValido(correo);
+
+        // 1. Primera inscripción
+        var r1 = await PostAsync(body);
+        Assert.Equal(HttpStatusCode.Created, r1.StatusCode);
+        var j1 = await r1.Content.ReadFromJsonAsync<JsonElement>();
+        var contactoId = j1.GetProperty("id").GetInt32();
+
+        // 2. Simular revocatoria directamente en BD (como si viniera de línea de servicio)
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<BrujulaDbContext>();
+            db.Autorizaciones.Add(new Brujula.Api.Models.Autorizacion
+            {
+                ContactoId = contactoId,
+                Canal = "correo",
+                Tipo = "revoca",
+                VersionPolitica = "PTD-2026-03",
+                Campana = null,
+                Origen = "linea_servicio",
+                FechaUtc = DateTime.UtcNow,
+            });
+            await db.SaveChangesAsync();
+        }
+
+        // 3. Volver a inscribirse en la MISMA campaña
+        var r2 = await PostAsync(body);
+        Assert.Equal(HttpStatusCode.Created, r2.StatusCode);
+
+        // 4. Verificar 3 eventos. Ordenar por Id (auto-incremental) para evitar
+        // empates de FechaUtc en el mismo milisegundo.
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<BrujulaDbContext>();
+            var eventos = db.Autorizaciones
+                .Where(a => a.ContactoId == contactoId && a.Canal == "correo")
+                .OrderBy(a => a.Id)
+                .ToList();
+            Assert.Equal(3, eventos.Count);
+            Assert.Equal("otorga", eventos[0].Tipo);
+            Assert.Equal("revoca", eventos[1].Tipo);
+            Assert.Equal("otorga", eventos[2].Tipo);
+        }
+    }
 }

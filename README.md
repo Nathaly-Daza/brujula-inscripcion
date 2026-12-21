@@ -144,6 +144,12 @@ El sistema está diseñado para:
 | `POST /api/contactos` | p95 ≤ 300 ms a 40 req/s |
 | `GET /api/contactos` | p95 ≤ 500 ms para cualquier filtro y página |
 
+### Cómo cargar datos de ejemplo
+
+```powershell
+$envFile = Get-Content ".env" | ConvertFrom-StringData
+Get-Content db\seed.sql -Raw | docker exec -i brujula-sqlserver /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P $envFile.SA_PASSWORD -C -d BrujulaDb
+
 ## Accesibilidad WCAG 2.2 AA
 
 **Auditoría automatizada** (incluida en `npm test`):

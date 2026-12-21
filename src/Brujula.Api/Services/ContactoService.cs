@@ -55,14 +55,24 @@ public class ContactoService : IContactoService
                     contacto.Celular = celular;
                 }
 
-                var canalesYaOtorgados = contacto.Autorizaciones
-                    .Where(a => a.Campana == req.Campana && a.Tipo == "otorga")
-                    .Select(a => a.Canal)
-                    .ToHashSet();
+                // Determinar el último evento por canal para este contacto
+                // Solo si el ÚLTIMO evento del canal es "otorga" en la MISMA campaña, se omite nueva autorización.
+                // Si el último fue "revoca" (o no hay eventos), hay que insertar nueva autorización.
+                var ultimoPorCanal = contacto.Autorizaciones
+                    .GroupBy(a => a.Canal)
+                    .ToDictionary(
+                        g => g.Key,
+                        g => g.OrderByDescending(a => a.FechaUtc).ThenByDescending(a => a.Id).First()
+                    );
 
                 foreach (var canal in canales)
                 {
-                    if (!canalesYaOtorgados.Contains(canal))
+                    var ultimo = ultimoPorCanal.GetValueOrDefault(canal);
+                    var yaOtorgadoEnEstaCampana = ultimo is not null
+                        && ultimo.Tipo == "otorga"
+                        && ultimo.Campana == req.Campana;
+
+                    if (!yaOtorgadoEnEstaCampana)
                     {
                         contacto.Autorizaciones.Add(new Autorizacion
                         {
@@ -120,23 +130,14 @@ public class ContactoService : IContactoService
         if (!string.IsNullOrWhiteSpace(canal))
         {
             var canalNorm = canal.Trim().ToLowerInvariant();
-            var idsConCanal = await _db.Autorizaciones
-                .AsNoTracking()
-                .Where(a => a.Canal == canalNorm)
-                .GroupBy(a => a.ContactoId)
-                .Select(g => new
-                {
-                    ContactoId = g.Key,
-                    UltimoTipo = g.OrderByDescending(a => a.FechaUtc)
-                                  .ThenByDescending(a => a.Id)
-                                  .Select(a => a.Tipo)
-                                  .First()
-                })
-                .Where(x => x.UltimoTipo == "otorga")
-                .Select(x => x.ContactoId)
-                .ToListAsync();
-
-            q = q.Where(c => idsConCanal.Contains(c.Id));
+            // Subconsulta correlacionada: EF Core traduce a OUTER APPLY en SQL.
+            // No trae IDs a memoria. Filtra por el ÚLTIMO evento del canal = "otorga".
+            q = q.Where(c => _db.Autorizaciones
+                .Where(a => a.ContactoId == c.Id && a.Canal == canalNorm)
+                .OrderByDescending(a => a.FechaUtc)
+                .ThenByDescending(a => a.Id)
+                .Select(a => a.Tipo)
+                .FirstOrDefault() == "otorga");
         }
 
         if (cursor.HasValue)
