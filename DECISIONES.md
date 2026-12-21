@@ -1,6 +1,6 @@
 # Registro de decisiones — DS-FS-20261218-yzji
 
-**Inicio:** 2026-12-20 15:15 (hora Colombia) · **Fin de la Parte 1:** 2026-12-20 16:10 · **Fin:** 2026-12-20 19:10
+**Inicio:** 2026-12-20 17:30 (hora Colombia) · **Fin de la Parte 1:** 2026-12-20 18:00 · **Fin:** 2026-12-20 19:30 (hora Colombia)
 
 Este documento registra los supuestos, decisiones técnicas, alternativas evaluadas, consecuencias y aspectos que quedaron fuera del corte vertical del sistema de inscripción de Brújula Mercadeo S.A.S.
 

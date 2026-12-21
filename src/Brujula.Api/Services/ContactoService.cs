@@ -10,7 +10,6 @@ public class ContactoService : IContactoService
 {
     private readonly BrujulaDbContext _db;
 
-    // Según el enunciado
     private static readonly string[] CiudadesValidas = { "Bogotá", "Medellín", "Cali", "Barranquilla", "Bucaramanga", "Otra" };
     private static readonly string[] CampanasActivas = { "BF-2026", "NAV-2026" };
     private const string VersionPoliticaVigente = "PTD-2026-03";
@@ -26,71 +25,77 @@ public class ContactoService : IContactoService
         var correoNormalizado = req.Correo.Trim().ToLowerInvariant();
         var canales = req.Canales.Select(c => c.Trim().ToLowerInvariant()).Distinct().ToList();
         var ahoraUtc = DateTime.UtcNow;
+        var celular = string.IsNullOrWhiteSpace(req.Celular) ? null : req.Celular.Trim();
 
-        Contacto? contacto = null;
-        try
+        // Reintento: si colisión UNIQUE, la BD rechaza el INSERT; recargamos el contacto
+        // existente y agregamos las autorizaciones faltantes (corrige el bug del catch).
+        for (int intento = 0; intento < 2; intento++)
         {
-            // 1. Buscar por correo normalizado (índice UNIQUE → O(log n))
-            contacto = await _db.Contactos.FirstOrDefaultAsync(c => c.CorreoNormalizado == correoNormalizado);
-
-            // 2. Si no existe, insertar. Si existe, reutilizar.
-            if (contacto is null)
+            try
             {
-                contacto = new Contacto
-                {
-                    Nombre = req.Nombre.Trim(),
-                    Correo = req.Correo.Trim(),
-                    CorreoNormalizado = correoNormalizado,
-                    Celular = string.IsNullOrWhiteSpace(req.Celular) ? null : req.Celular.Trim(),
-                    Ciudad = req.Ciudad,
-                    CreadoUtc = ahoraUtc,
-                };
-                _db.Contactos.Add(contacto);
-                await _db.SaveChangesAsync();
-            }
+                var contacto = await _db.Contactos
+                    .Include(c => c.Autorizaciones)
+                    .FirstOrDefaultAsync(c => c.CorreoNormalizado == correoNormalizado);
 
-            // 3. Por cada canal, insertar Autorizacion si no existe una otorga equivalente reciente
-            foreach (var canal in canales)
-            {
-                var yaOtorgado = await _db.Autorizaciones
-                    .Where(a => a.ContactoId == contacto.Id
-                             && a.Canal == canal
-                             && a.Tipo == "otorga"
-                             && a.Campana == req.Campana
-                             && a.FechaUtc > ahoraUtc.AddMinutes(-5))
-                    .AnyAsync();
-
-                if (!yaOtorgado)
+                if (contacto is null)
                 {
-                    _db.Autorizaciones.Add(new Autorizacion
+                    contacto = new Contacto
                     {
-                        ContactoId = contacto.Id,
-                        Canal = canal,
-                        Tipo = "otorga",
-                        VersionPolitica = req.VersionPolitica,
-                        Campana = req.Campana,
-                        Origen = "landing",
-                        FechaUtc = ahoraUtc,
-                    });
+                        Nombre = req.Nombre.Trim(),
+                        Correo = req.Correo.Trim(),
+                        CorreoNormalizado = correoNormalizado,
+                        Celular = celular,
+                        Ciudad = req.Ciudad,
+                        CreadoUtc = ahoraUtc,
+                    };
+                    _db.Contactos.Add(contacto);
                 }
+                else if (celular is not null && contacto.Celular != celular)
+                {
+                    contacto.Celular = celular;
+                }
+
+                var canalesYaOtorgados = contacto.Autorizaciones
+                    .Where(a => a.Campana == req.Campana && a.Tipo == "otorga")
+                    .Select(a => a.Canal)
+                    .ToHashSet();
+
+                foreach (var canal in canales)
+                {
+                    if (!canalesYaOtorgados.Contains(canal))
+                    {
+                        contacto.Autorizaciones.Add(new Autorizacion
+                        {
+                            Canal = canal,
+                            Tipo = "otorga",
+                            VersionPolitica = req.VersionPolitica,
+                            Campana = req.Campana,
+                            Origen = "landing",
+                            FechaUtc = ahoraUtc,
+                        });
+                    }
+                }
+
+                // Un solo SaveChanges = una transacción implícita para contacto + autorizaciones
+                await _db.SaveChangesAsync();
+
+                return (new ContactoResponse
+                {
+                    Id = contacto.Id,
+                    Mensaje = "¡Gracias! Te has inscrito correctamente."
+                }, null);
             }
-
-            await _db.SaveChangesAsync();
-        }
-        catch (DbUpdateException ex) when (ex.InnerException is SqlException sql && (sql.Number == 2627 || sql.Number == 2601))
-        {
-            // Carrera: otro request insertó el mismo correo entre el SELECT y el INSERT.
-            // Recuperamos el contacto existente y reintentamos.
-            _db.ChangeTracker.Clear();
-            contacto = await _db.Contactos.FirstOrDefaultAsync(c => c.CorreoNormalizado == correoNormalizado);
-            if (contacto is null) throw;
+            catch (DbUpdateException ex) when (
+                ex.InnerException is SqlException sql && (sql.Number == 2627 || sql.Number == 2601))
+            {
+                // Carrera UNIQUE: otro request insertó el correo entre SELECT e INSERT.
+                // Limpiar tracker y reintentar: ahora encuentra el contacto y agrega autorizaciones.
+                _db.ChangeTracker.Clear();
+                if (intento == 1) throw;
+            }
         }
 
-        return (new ContactoResponse
-        {
-            Id = contacto!.Id,
-            Mensaje = "¡Gracias! Te has inscrito correctamente."
-        }, null);
+        throw new InvalidOperationException("No se pudo completar el registro tras reintentos.");
     }
 
     public async Task<PaginacionResponse<ContactoAudienciaDto>> ListarAsync(
@@ -99,7 +104,6 @@ public class ContactoService : IContactoService
         if (pageSize < 1) pageSize = 20;
         if (pageSize > 100) pageSize = 100;
 
-        // 1. Base: contactos
         var q = _db.Contactos.AsNoTracking().AsQueryable();
 
         if (!string.IsNullOrWhiteSpace(ciudad))
@@ -111,18 +115,30 @@ public class ContactoService : IContactoService
             q = q.Where(c => c.CorreoNormalizado == correoNorm);
         }
 
-        // Filtro por canal: contactos que tengan autorización vigente en ese canal
+        // Filtro por canal vigente: selecciona IDs cuyo ÚLTIMO evento del canal sea "otorga".
+        // (Se evalúa en BD; el desempate por Id hace determinista el orden.)
         if (!string.IsNullOrWhiteSpace(canal))
         {
             var canalNorm = canal.Trim().ToLowerInvariant();
-            q = q.Where(c => c.Autorizaciones
-                .GroupBy(a => a.Canal)
-                .Where(g => g.Key == canalNorm)
-                .Select(g => g.OrderByDescending(a => a.FechaUtc).First().Tipo)
-                .FirstOrDefault() == "otorga");
+            var idsConCanal = await _db.Autorizaciones
+                .AsNoTracking()
+                .Where(a => a.Canal == canalNorm)
+                .GroupBy(a => a.ContactoId)
+                .Select(g => new
+                {
+                    ContactoId = g.Key,
+                    UltimoTipo = g.OrderByDescending(a => a.FechaUtc)
+                                  .ThenByDescending(a => a.Id)
+                                  .Select(a => a.Tipo)
+                                  .First()
+                })
+                .Where(x => x.UltimoTipo == "otorga")
+                .Select(x => x.ContactoId)
+                .ToListAsync();
+
+            q = q.Where(c => idsConCanal.Contains(c.Id));
         }
 
-        // 2. Keyset pagination por Id
         if (cursor.HasValue)
             q = q.Where(c => c.Id > cursor.Value);
 
@@ -130,7 +146,6 @@ public class ContactoService : IContactoService
         var hasMore = page.Count > pageSize;
         if (hasMore) page.RemoveAt(pageSize);
 
-        // 3. Cargar autorizaciones de los contactos de la página
         var ids = page.Select(c => c.Id).ToList();
         var auths = await _db.Autorizaciones
             .AsNoTracking()
@@ -139,13 +154,12 @@ public class ContactoService : IContactoService
 
         var porContacto = auths.GroupBy(a => a.ContactoId).ToDictionary(g => g.Key, g => g.ToList());
 
-        // 4. Armar DTOs con enmascaramiento
         var items = page.Select(c =>
         {
             var authsC = porContacto.GetValueOrDefault(c.Id) ?? new List<Autorizacion>();
             var vigentes = authsC
                 .GroupBy(a => a.Canal)
-                .Where(g => g.OrderByDescending(a => a.FechaUtc).First().Tipo == "otorga")
+                .Where(g => g.OrderByDescending(a => a.FechaUtc).ThenByDescending(a => a.Id).First().Tipo == "otorga")
                 .Select(g => g.Key)
                 .ToList();
             var ultima = authsC.Count > 0 ? authsC.Max(a => a.FechaUtc) : c.CreadoUtc;
@@ -161,13 +175,6 @@ public class ContactoService : IContactoService
                 UltimaAutorizacionUtc = ultima,
             };
         }).ToList();
-
-        // 5. Si hay filtro por canal, excluir los que no tengan ese canal vigente (doble chequeo en memoria)
-        if (!string.IsNullOrWhiteSpace(canal))
-        {
-            var canalNorm = canal.Trim().ToLowerInvariant();
-            items = items.Where(i => i.CanalesVigentes.Contains(canalNorm)).ToList();
-        }
 
         return new PaginacionResponse<ContactoAudienciaDto>
         {
@@ -185,7 +192,9 @@ public class ContactoService : IContactoService
         if (string.IsNullOrWhiteSpace(req.Nombre) || req.Nombre.Trim().Length < 2 || req.Nombre.Trim().Length > 80)
             AddError(errores, "nombre", "Debe tener entre 2 y 80 caracteres.");
 
-        if (string.IsNullOrWhiteSpace(req.Correo) || req.Correo.Length > 254 || !req.Correo.Contains('@') || req.Correo.StartsWith('@') || req.Correo.EndsWith('@'))
+        var correoTrim = req.Correo?.Trim() ?? string.Empty;
+        var emailRegex = new System.Text.RegularExpressions.Regex(@"^[^@\s]+@[^@\s]+\.[^@\s]+$");
+        if (correoTrim.Length < 5 || correoTrim.Length > 254 || !emailRegex.IsMatch(correoTrim))
             AddError(errores, "correo", "Correo inválido.");
 
         if (!CiudadesValidas.Contains(req.Ciudad))
@@ -206,7 +215,6 @@ public class ContactoService : IContactoService
                 AddError(errores, "canales", $"Canal no permitido: {string.Join(", ", desconocidos)}");
         }
 
-        // Celular obligatorio si autoriza WhatsApp
         var autorizaWhats = req.Canales?.Any(c => c.Trim().ToLowerInvariant() == "whatsapp") == true;
         if (autorizaWhats)
         {
