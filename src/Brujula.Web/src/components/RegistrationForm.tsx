@@ -1,22 +1,29 @@
-﻿import { useState } from 'react';
-import type { FormEvent, ReactNode } from 'react';
-import axios from 'axios';
-import { crearContacto } from '../api/client';
-import type { CrearContactoRequest, ProblemDetails } from '../types/api';
-import './RegistrationForm.css';
+﻿import { useState } from "react";
+import type { FormEvent, ReactNode } from "react";
+import axios from "axios";
+import { crearContacto } from "../api/client";
+import type { CrearContactoRequest, ProblemDetails } from "../types/api";
+import "./RegistrationForm.css";
 
-const CIUDADES = ['Bogotá', 'Medellín', 'Cali', 'Barranquilla', 'Bucaramanga', 'Otra'];
-const CAMPANAS = ['BF-2026', 'NAV-2026'];
-const VERSION_POLITICA = 'PTD-2026-03';
+const CIUDADES = [
+  "Bogotá",
+  "Medellín",
+  "Cali",
+  "Barranquilla",
+  "Bucaramanga",
+  "Otra",
+];
+const CAMPANAS = ["BF-2026", "NAV-2026"];
+const VERSION_POLITICA = "PTD-2026-03";
 
 export default function RegistrationForm() {
   const [form, setForm] = useState({
-    nombre: '',
-    correo: '',
-    celular: '',
-    ciudad: 'Bogotá',
-    campana: 'BF-2026',
-    autorizaCorreo: true,
+    nombre: "",
+    correo: "",
+    celular: "",
+    ciudad: "Bogotá",
+    campana: "BF-2026",
+    autorizaCorreo: false,
     autorizaWhatsapp: false,
   });
   const [errores, setErrores] = useState<Record<string, string[]>>({});
@@ -26,17 +33,19 @@ export default function RegistrationForm() {
   function validar(): Record<string, string[]> {
     const e: Record<string, string[]> = {};
     if (form.nombre.trim().length < 2 || form.nombre.trim().length > 80)
-      e.nombre = ['Debe tener entre 2 y 80 caracteres.'];
-    if (!form.correo.includes('@') || form.correo.length > 254)
-      e.correo = ['Correo inválido.'];
+      e.nombre = ["Debe tener entre 2 y 80 caracteres."];
+    if (!form.correo.includes("@") || form.correo.length > 254)
+      e.correo = ["Correo inválido."];
     if (form.autorizaWhatsapp) {
       if (!/^3\d{9}$/.test(form.celular))
-        e.celular = ['Celular obligatorio (10 dígitos, empieza por 3) si autoriza WhatsApp.'];
+        e.celular = [
+          "Celular obligatorio (10 dígitos, empieza por 3) si autoriza WhatsApp.",
+        ];
     } else if (form.celular && !/^3\d{9}$/.test(form.celular)) {
-      e.celular = ['Celular inválido (10 dígitos, empieza por 3).'];
+      e.celular = ["Celular inválido (10 dígitos, empieza por 3)."];
     }
     if (!form.autorizaCorreo && !form.autorizaWhatsapp)
-      e.canales = ['Debe autorizar al menos un canal.'];
+      e.canales = ["Debe autorizar al menos un canal."];
     return e;
   }
 
@@ -51,8 +60,8 @@ export default function RegistrationForm() {
     setErrores({});
     setEnviando(true);
     const canales: string[] = [];
-    if (form.autorizaCorreo) canales.push('correo');
-    if (form.autorizaWhatsapp) canales.push('whatsapp');
+    if (form.autorizaCorreo) canales.push("correo");
+    if (form.autorizaWhatsapp) canales.push("whatsapp");
     const req: CrearContactoRequest = {
       nombre: form.nombre.trim(),
       correo: form.correo.trim(),
@@ -66,11 +75,16 @@ export default function RegistrationForm() {
       const r = await crearContacto(req);
       setExito(r.mensaje);
     } catch (err: unknown) {
-      const pd: ProblemDetails | undefined = axios.isAxiosError<ProblemDetails>(err)
+      const pd: ProblemDetails | undefined = axios.isAxiosError<ProblemDetails>(
+        err,
+      )
         ? err.response?.data
         : undefined;
       if (pd?.errors) setErrores(pd.errors);
-      else setErrores({ general: [pd?.detail ?? 'Error al enviar. Intenta de nuevo.'] });
+      else
+        setErrores({
+          general: [pd?.detail ?? "Error al enviar. Intenta de nuevo."],
+        });
     } finally {
       setEnviando(false);
     }
@@ -80,8 +94,8 @@ export default function RegistrationForm() {
     <main className="form-page">
       <h1 className="form-page__title">Inscripción a la campaña</h1>
       <p className="form-page__subtitle">
-        Autoriza recibir ofertas por correo o WhatsApp. Puedes revocar tu autorización llamando a la
-        línea de servicio.
+        Autoriza recibir ofertas por correo o WhatsApp. Puedes revocar tu
+        autorización llamando a la línea de servicio.
       </p>
 
       {exito && (
@@ -91,7 +105,7 @@ export default function RegistrationForm() {
       )}
       {errores.general && (
         <div role="alert" className="alert alert--error">
-          {errores.general.join(' ')}
+          {errores.general.join(" ")}
         </div>
       )}
 
@@ -104,12 +118,17 @@ export default function RegistrationForm() {
             value={form.nombre}
             onChange={(e) => setForm({ ...form, nombre: e.target.value })}
             required
+            autoComplete="name"
             aria-invalid={!!errores.nombre}
-            aria-describedby={errores.nombre ? 'nombre-error' : undefined}
+            aria-describedby={errores.nombre ? "nombre-error" : undefined}
           />
         </Campo>
 
-        <Campo label="Correo electrónico" id="correo" error={errores.correo?.[0]}>
+        <Campo
+          label="Correo electrónico"
+          id="correo"
+          error={errores.correo?.[0]}
+        >
           <input
             id="correo"
             type="email"
@@ -117,12 +136,17 @@ export default function RegistrationForm() {
             value={form.correo}
             onChange={(e) => setForm({ ...form, correo: e.target.value })}
             required
+            autoComplete="email"
             aria-invalid={!!errores.correo}
-            aria-describedby={errores.correo ? 'correo-error' : undefined}
+            aria-describedby={errores.correo ? "correo-error" : undefined}
           />
         </Campo>
 
-        <Campo label="Celular (opcional)" id="celular" error={errores.celular?.[0]}>
+        <Campo
+          label="Celular (opcional)"
+          id="celular"
+          error={errores.celular?.[0]}
+        >
           <input
             id="celular"
             type="tel"
@@ -131,8 +155,9 @@ export default function RegistrationForm() {
             className="form-field__input"
             value={form.celular}
             onChange={(e) => setForm({ ...form, celular: e.target.value })}
+            autoComplete="tel-national"
             aria-invalid={!!errores.celular}
-            aria-describedby={errores.celular ? 'celular-error' : undefined}
+            aria-describedby={errores.celular ? "celular-error" : undefined}
           />
         </Campo>
 
@@ -144,7 +169,9 @@ export default function RegistrationForm() {
             onChange={(e) => setForm({ ...form, ciudad: e.target.value })}
           >
             {CIUDADES.map((c) => (
-              <option key={c} value={c}>{c}</option>
+              <option key={c} value={c}>
+                {c}
+              </option>
             ))}
           </select>
         </Campo>
@@ -157,7 +184,9 @@ export default function RegistrationForm() {
             onChange={(e) => setForm({ ...form, campana: e.target.value })}
           >
             {CAMPANAS.map((c) => (
-              <option key={c} value={c}>{c}</option>
+              <option key={c} value={c}>
+                {c}
+              </option>
             ))}
           </select>
         </Campo>
@@ -168,7 +197,9 @@ export default function RegistrationForm() {
             <input
               type="checkbox"
               checked={form.autorizaCorreo}
-              onChange={(e) => setForm({ ...form, autorizaCorreo: e.target.checked })}
+              onChange={(e) =>
+                setForm({ ...form, autorizaCorreo: e.target.checked })
+              }
             />
             Correo electrónico
           </label>
@@ -176,7 +207,9 @@ export default function RegistrationForm() {
             <input
               type="checkbox"
               checked={form.autorizaWhatsapp}
-              onChange={(e) => setForm({ ...form, autorizaWhatsapp: e.target.checked })}
+              onChange={(e) =>
+                setForm({ ...form, autorizaWhatsapp: e.target.checked })
+              }
             />
             WhatsApp
           </label>
@@ -188,11 +221,12 @@ export default function RegistrationForm() {
         </fieldset>
 
         <p className="form-legal">
-          Al enviar aceptas la política de tratamiento de datos <strong>{VERSION_POLITICA}</strong>.
+          Al enviar aceptas la política de tratamiento de datos{" "}
+          <strong>{VERSION_POLITICA}</strong>.
         </p>
 
         <button type="submit" disabled={enviando} className="form-submit">
-          {enviando ? 'Enviando...' : 'Inscribirme'}
+          {enviando ? "Enviando..." : "Inscribirme"}
         </button>
       </form>
     </main>

@@ -43,7 +43,12 @@ export default function AudienceScreen() {
 
   useEffect(() => {
     if (!token) return;
-    void cargar(null);
+
+    const timeoutId = window.setTimeout(() => {
+      void cargar(null);
+    }, 0);
+
+    return () => window.clearTimeout(timeoutId);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token]);
 
@@ -69,7 +74,7 @@ export default function AudienceScreen() {
           Entrar
         </button>
         <p className="audience-login__hint">
-          Token de demostración: <code>demo-token-2026</code>
+          Token de demostración:
         </p>
       </main>
     );
