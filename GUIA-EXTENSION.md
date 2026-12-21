@@ -1,290 +1,142 @@
-# GuÌa de extensiÛn ó Agregar canal SMS al sistema
+Ôªø# Gu√≠a de extensi√≥n ‚Äî Agregar canal SMS al corte
 
-**Proyecto:** Br˙jula Mercadeo  
-**Identificador:** DS-FS-20261218-yzji  
-**Audiencia:** Desarrollador junior con conocimientos de C# y React.  
-**Objetivo:** Incorporar un tercer canal de autorizaciÛn (`sms`) al sistema, sin necesidad de asistencia adicional.
-
----
+**Audiencia:** desarrollador junior con conocimiento de C# y React.  
+**Objetivo:** agregar un tercer canal de autorizaci√≥n (`sms`) sin ayuda.
 
 ## 1. Contexto
 
-Actualmente, el sistema soporta dos canales de autorizaciÛn:
+El sistema soporta `correo` y `whatsapp`. Un canal `sms` permitir√≠a contactar por mensaje de texto. Regla de negocio: **para autorizar SMS, el celular es obligatorio** (igual que WhatsApp).
 
-- `correo`
-- `whatsapp`
+## 2. Checklist
 
-La incorporaciÛn del canal `sms` permitir· que los usuarios autoricen el envÌo de comunicaciones mediante mensajes de texto.
-
-La regla de negocio ser· la misma que se utiliza para WhatsApp:
-
-**Para autorizar comunicaciones mediante SMS, el n˙mero de celular es obligatorio.**
-
-El objetivo es extender la funcionalidad existente sin modificar innecesariamente la arquitectura, el modelo de datos o las reglas actuales del sistema.
-
----
-
-## 2. Checklist de cambios
-
-Antes de comenzar, identifica las capas y archivos que intervienen en la implementaciÛn.
-
-| Capa | Archivo | Cambio requerido |
+| Capa | Archivo | Cambio |
 |---|---|---|
-| Dominio | `Models/Autorizacion.cs` | Ninguno. El campo `Canal` es de tipo string y permite nuevos valores. |
-| Base de datos | `BrujulaDbContext.cs` | Ninguno. No existe una restricciÛn CHECK sobre `Canal`. |
-| Servicio | `Services/ContactoService.cs` | Agregar `"sms"` a `CanalesValidos`. |
-| Servicio | `Services/ContactoService.cs` | Actualizar `Validar()` para exigir celular cuando se autorice SMS. |
-| API | `Controllers/ContactosController.cs` | Ninguno. El controlador utiliza el servicio existente. |
-| Frontend | `types/api.ts` | Ninguno. Los tipos de canal se manejan como strings. |
-| Frontend | `components/RegistrationForm.tsx` | Agregar checkbox SMS y estado `autorizaSms`. |
-| Frontend | `components/AudienceScreen.tsx` | Agregar opciÛn SMS al filtro de canales. |
-| Pruebas | `tests/Brujula.Api.Tests/ContactosTests.cs` | Incorporar dos pruebas: POST con SMS y GET filtrado por SMS. |
+| Dominio | `Models/Autorizacion.cs` | Nada (el campo `Canal` es string libre) |
+| BD | `BrujulaDbContext.cs` | Nada (no hay CHECK constraint sobre `Canal`) |
+| Servicio | `Services/ContactoService.cs` | Agregar `"sms"` a `CanalesValidos` |
+| Servicio | `Services/ContactoService.cs` | En `Validar()`, celular obligatorio si autoriza `sms` |
+| API | `Controllers/ContactosController.cs` | Nada |
+| Front | `types/api.ts` | Nada (los tipos son strings) |
+| Front | `components/RegistrationForm.tsx` | Agregar checkbox "SMS" + estado `autorizaSms` |
+| Front | `components/AudienceScreen.tsx` | Agregar `<option value="sms">SMS</option>` en filtro |
+| Pruebas | `tests/Brujula.Api.Tests/ContactosTests.cs` | 2 tests nuevos: POST con SMS y GET filtrado |
 
----
+## 3. Paso a paso
 
-## 3. ImplementaciÛn paso a paso
+### 3.1 Backend: registrar el canal
 
-### 3.1. Backend: registrar SMS como canal v·lido
-
-**Archivo:**
-
-```text
-src/Brujula.Api/Services/ContactoService.cs
-```
-
-Busca la declaraciÛn actual:
+Abre `src\Brujula.Api\Services\ContactoService.cs`. Busca:
 
 ```csharp
 private static readonly string[] CanalesValidos = { "correo", "whatsapp" };
 ```
 
-Reempl·zala por:
+C√°mbiala por:
 
 ```csharp
-private static readonly string[] CanalesValidos =
-{
-    "correo",
-    "whatsapp",
-    "sms"
-};
+private static readonly string[] CanalesValidos = { "correo", "whatsapp", "sms" };
 ```
 
-Con este cambio, el servicio reconocer· `sms` como un canal v·lido de autorizaciÛn.
+### 3.2 Backend: celular obligatorio para SMS
 
-### 3.2. Backend: exigir celular para SMS
-
-En el mismo archivo, localiza el mÈtodo `Validar()` y busca el bloque que actualmente comprueba si el usuario autoriza WhatsApp:
+En el mismo archivo, en `Validar()`, busca:
 
 ```csharp
-var autorizaWhats = req.Canales?.Any(c =>
-    c.Trim().ToLowerInvariant() == "whatsapp") == true;
-
+var autorizaWhats = req.Canales?.Any(c => c.Trim().ToLowerInvariant() == "whatsapp") == true;
 if (autorizaWhats)
 {
-    if (string.IsNullOrWhiteSpace(req.Celular) ||
-        req.Celular.Length != 10 ||
-        !req.Celular.StartsWith("3") ||
-        !req.Celular.All(char.IsDigit))
-    {
-        AddError(
-            errores,
-            "celular",
-            "Celular obligatorio (10 dÌgitos, empieza por 3) si autoriza WhatsApp."
-        );
-    }
+    if (string.IsNullOrWhiteSpace(req.Celular) || req.Celular.Length != 10 || !req.Celular.StartsWith("3") || !req.Celular.All(char.IsDigit))
+        AddError(errores, "celular", "Celular obligatorio (10 d√≠gitos, empieza por 3) si autoriza WhatsApp.");
 }
 ```
 
-Reempl·zalo por:
+C√°mbialo por:
 
 ```csharp
 var canalesQueRequierenCelular = new[] { "whatsapp", "sms" };
-
-var requiereCelular = req.Canales?.Any(c =>
-    canalesQueRequierenCelular.Contains(
-        c.Trim().ToLowerInvariant()
-    )
-) == true;
-
+var requiereCelular = req.Canales?.Any(c => canalesQueRequierenCelular.Contains(c.Trim().ToLowerInvariant())) == true;
 if (requiereCelular)
 {
-    if (string.IsNullOrWhiteSpace(req.Celular) ||
-        req.Celular.Length != 10 ||
-        !req.Celular.StartsWith("3") ||
-        !req.Celular.All(char.IsDigit))
-    {
-        AddError(
-            errores,
-            "celular",
-            "Celular obligatorio (10 dÌgitos, empieza por 3) si autoriza WhatsApp o SMS."
-        );
-    }
+    if (string.IsNullOrWhiteSpace(req.Celular) || req.Celular.Length != 10 || !req.Celular.StartsWith("3") || !req.Celular.All(char.IsDigit))
+        AddError(errores, "celular", "Celular obligatorio (10 d√≠gitos, empieza por 3) si autoriza WhatsApp o SMS.");
 }
 ```
 
-**Resultado esperado:**
+### 3.3 Frontend: estado inicial
 
-- Si el usuario autoriza ˙nicamente correo, el celular no es obligatorio.
-- Si autoriza WhatsApp, el celular es obligatorio.
-- Si autoriza SMS, el celular es obligatorio.
-- Si autoriza WhatsApp y SMS, el celular sigue siendo obligatorio.
-
-La validaciÛn permanece centralizada en `ContactoService.Validar()`, evitando duplicar reglas de negocio en el controlador.
-
-### 3.3. Frontend: agregar el checkbox SMS
-
-**Archivo:**
-
-```text
-src/Brujula.Web/src/components/RegistrationForm.tsx
-```
-
-**Paso 1. Actualizar el estado inicial**
-
-Busca el estado del formulario:
+Abre `src\Brujula.Web\src\components\RegistrationForm.tsx`. **Nota: los checkboxes inician en `false` (Ley 1581, D-13).**
 
 ```tsx
 const [form, setForm] = useState({
   nombre: '',
   correo: '',
   celular: '',
-  ciudad: 'Bogot·',
+  ciudad: 'Bogot√°',
   campana: 'BF-2026',
-  autorizaCorreo: true,
+  autorizaCorreo: false,        // ‚Üê NO preseleccionado (Ley 1581)
   autorizaWhatsapp: false,
+  autorizaSms: false,           // ‚Üê nuevo
 });
 ```
 
-Agrega `autorizaSms: false`:
+### 3.4 Frontend: validaci√≥n de celular
 
-```tsx
-const [form, setForm] = useState({
-  nombre: '',
-  correo: '',
-  celular: '',
-  ciudad: 'Bogot·',
-  campana: 'BF-2026',
-  autorizaCorreo: true,
-  autorizaWhatsapp: false,
-  autorizaSms: false,
-});
-```
-
-**Paso 2. Actualizar la validaciÛn del celular**
-
-Dentro de `validar()`, localiza la condiciÛn que exige el celular para WhatsApp.
-
-Reempl·zala por:
+En `validar()`, cambia:
 
 ```tsx
 if (form.autorizaWhatsapp || form.autorizaSms) {
-  if (!/^3\d{9}$/.test(form.celular)) {
-    e.celular = [
-      'Celular obligatorio (10 dÌgitos, empieza por 3) si autoriza WhatsApp o SMS.'
-    ];
-  }
+  if (!/^3\d{9}$/.test(form.celular))
+    e.celular = ['Celular obligatorio (10 d√≠gitos, empieza por 3) si autoriza WhatsApp o SMS.'];
 }
 ```
 
-Esta expresiÛn regular valida que el n˙mero:
+### 3.5 Frontend: agregar canal en submit
 
-- Comience por el dÌgito `3`.
-- Contenga exactamente 10 dÌgitos.
-- No incluya letras ni caracteres especiales.
-
-**Paso 3. Agregar SMS a la lista de canales**
-
-Dentro de `onSubmit`, localiza la construcciÛn del arreglo de canales:
+En `onSubmit`:
 
 ```tsx
 const canales: string[] = [];
-
-if (form.autorizaCorreo) canales.push('correo');
-if (form.autorizaWhatsapp) canales.push('whatsapp');
-```
-
-ActualÌzalo:
-
-```tsx
-const canales: string[] = [];
-
 if (form.autorizaCorreo) canales.push('correo');
 if (form.autorizaWhatsapp) canales.push('whatsapp');
 if (form.autorizaSms) canales.push('sms');
 ```
 
-**Paso 4. Agregar el checkbox al formulario**
+### 3.6 Frontend: agregar checkbox
 
-Dentro del `<fieldset>` donde se encuentran los dem·s canales de autorizaciÛn, agrega:
+En el `<fieldset>` de canales:
 
 ```tsx
-<label style={{ display: 'block' }}>
+<label>
   <input
     type="checkbox"
     checked={form.autorizaSms}
-    onChange={(e) =>
-      setForm({
-        ...form,
-        autorizaSms: e.target.checked
-      })
-    }
+    onChange={(e) => setForm({ ...form, autorizaSms: e.target.checked })}
   />
   SMS
 </label>
 ```
 
-Con esto, el usuario podr· seleccionar SMS como un canal adicional de autorizaciÛn.
+### 3.7 Frontend: filtro de audiencia
 
-### 3.4. Frontend: agregar SMS al filtro de audiencia
-
-**Archivo:**
-
-```text
-src/Brujula.Web/src/components/AudienceScreen.tsx
-```
-
-Busca el selector de canales:
+Abre `src\Brujula.Web\src\components\AudienceScreen.tsx`. Busca:
 
 ```tsx
-<select
-  id="f-canal"
-  value={canal}
-  onChange={(e) => setCanal(e.target.value)}
->
+<select id="f-canal" value={canal} onChange={(e) => setCanal(e.target.value)}>
   <option value="">Todos</option>
   <option value="correo">Correo</option>
   <option value="whatsapp">WhatsApp</option>
 </select>
 ```
 
-Agrega la opciÛn SMS:
+Agrega:
 
 ```tsx
-<select
-  id="f-canal"
-  value={canal}
-  onChange={(e) => setCanal(e.target.value)}
->
-  <option value="">Todos</option>
-  <option value="correo">Correo</option>
-  <option value="whatsapp">WhatsApp</option>
   <option value="sms">SMS</option>
-</select>
 ```
 
-Esto permitir· filtrar los contactos que tengan una autorizaciÛn vigente para recibir comunicaciones mediante SMS.
+### 3.8 Backend: agregar pruebas
 
-### 3.5. Backend: agregar pruebas automatizadas
-
-**Archivo:**
-
-```text
-tests/Brujula.Api.Tests/ContactosTests.cs
-```
-
-Se deben incorporar dos pruebas para verificar tanto la validaciÛn del celular como el funcionamiento del filtro de audiencia.
-
-**Prueba 1: SMS sin celular debe devolver HTTP 400**
+Abre `tests\Brujula.Api.Tests\ContactosTests.cs`. Agrega:
 
 ```csharp
 [Fact]
@@ -299,21 +151,10 @@ public async Task POST_SmsSinCelular_Devuelve400()
         versionPolitica = "PTD-2026-03",
         canales = new[] { "sms" }
     };
-
     var resp = await PostAsync(body);
-
-    Assert.Equal(
-        HttpStatusCode.BadRequest,
-        resp.StatusCode
-    );
+    Assert.Equal(HttpStatusCode.BadRequest, resp.StatusCode);
 }
-```
 
-**Resultado esperado:** el servidor debe rechazar la solicitud porque el usuario seleccionÛ SMS, pero no proporcionÛ un n˙mero de celular v·lido.
-
-**Prueba 2: filtro GET por SMS**
-
-```csharp
 [Fact]
 public async Task GET_FiltroSms_DevuelveSoloContactosConSmsVigente()
 {
@@ -322,229 +163,77 @@ public async Task GET_FiltroSms_DevuelveSoloContactosConSmsVigente()
         nombre = "Con SMS",
         correo = "con.sms@correo.com",
         celular = "3001234567",
-        ciudad = "Bogot·",
+        ciudad = "Bogot√°",
         campana = "BF-2026",
         versionPolitica = "PTD-2026-03",
         canales = new[] { "sms" }
     };
-
     var bodySinSms = BodyValido("sin.sms@correo.com");
-
     await PostAsync(bodyConSms);
     await PostAsync(bodySinSms);
 
     var client = Client();
-
-    client.DefaultRequestHeaders.Authorization =
-        new AuthenticationHeaderValue("Bearer", Token);
-
+    client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", Token);
     var resp = await client.GetAsync("/api/contactos?canal=sms");
-
-    Assert.Equal(
-        HttpStatusCode.OK,
-        resp.StatusCode
-    );
+    Assert.Equal(HttpStatusCode.OK, resp.StatusCode);
 
     var json = await resp.Content.ReadAsStringAsync();
-
     Assert.Contains("con.sms", json);
     Assert.DoesNotContain("sin.sms", json);
 }
 ```
 
-**Resultado esperado:**
-
-- El endpoint debe responder HTTP 200.
-- El contacto con autorizaciÛn SMS debe aparecer en el resultado.
-- El contacto sin autorizaciÛn SMS no debe aparecer.
-
-La prueba presupone que los datos de prueba est·n aislados y que el endpoint devuelve los contactos con autorizaciones vigentes.
-
-### 3.6. Ejecutar las pruebas
-
-Una vez realizados los cambios, abre PowerShell y ejecuta:
-
-**Paso 1. Ejecutar pruebas del backend**
+### 3.9 Verificar
 
 ```powershell
 cd C:\Dev\brujula-inscripcion
-
-dotnet test
+.\test-all.ps1
 ```
 
-**Paso 2. Ejecutar pruebas del frontend**
+Resultado esperado: **13 backend** (11+2) + **6 frontend** = 19 passing.
 
-```powershell
-cd src\Brujula.Web
+### 3.10 Probar manualmente
 
-npm test
-```
+1. `.\run-api.ps1` en una terminal.
+2. `cd src\Brujula.Web; npm run dev` en otra.
+3. En `http://localhost:5173/`:
+   - Llena el formulario, marca **SMS**, deja celular vac√≠o ‚Üí error.
+   - Ahora pon `3001234567` ‚Üí 201.
+4. En `http://localhost:5173/audiencia`:
+   - Token: `demo-token-2026`.
+   - Filtra por canal `SMS` ‚Üí aparece el contacto.
 
-**Resultado esperado:**
-
-| Suite | Cantidad esperada |
-|---|---:|
-| Pruebas backend | 10 |
-| Pruebas frontend | 3 |
-| Total | 13 |
-
-Todas las pruebas deben finalizar correctamente.
-
-### 3.7. Prueba manual de funcionamiento
-
-DespuÈs de superar las pruebas automatizadas, realiza una validaciÛn manual.
-
-**Paso 1. Iniciar el backend**
-
-Desde el proyecto de API:
-
-```powershell
-dotnet run --urls http://localhost:5000
-```
-
-**Paso 2. Iniciar el frontend**
-
-Desde el proyecto web:
-
-```powershell
-npm run dev
-```
-
-**Paso 3. Abrir el formulario**
-
-Ingresa a:
-
-```text
-http://localhost:5173/
-```
-
-Realiza las siguientes comprobaciones:
-
-1. Completa el formulario.
-2. Marca la opciÛn SMS.
-3. Deja vacÌo el campo celular.
-4. Intenta enviar el formulario.
-
-**Resultado esperado:** debe aparecer un mensaje de validaciÛn indicando que el celular es obligatorio.
-
-**Paso 4. Probar con un celular v·lido**
-
-Ingresa:
-
-```text
-3001234567
-```
-
-Intenta enviar nuevamente el formulario.
-
-**Resultado esperado:** la solicitud debe procesarse correctamente y el contacto debe quedar registrado con autorizaciÛn SMS.
-
-**Paso 5. Verificar el filtro de audiencia**
-
-Ingresa a:
-
-```text
-http://localhost:5173/audiencia
-```
-
-Utiliza el token de demostraciÛn:
-
-```text
-demo-token-2026
-```
-
-Selecciona el filtro de canal SMS.
-
-**Resultado esperado:** debe aparecer el contacto creado con autorizaciÛn SMS.
-
-### 3.8. Crear el commit
-
-Cuando todas las pruebas hayan finalizado correctamente y se haya validado el funcionamiento manual, registra los cambios en Git.
+### 3.11 Commit
 
 ```powershell
 git add .
-
 git commit -m "feat: add SMS channel support"
 ```
 
-El commit permitir· identificar claramente la incorporaciÛn del nuevo canal dentro del historial del proyecto.
+## 4. Qu√© NO cambiar
+
+- **NO** agregues `CHECK constraint` sobre `Canal`. Es string libre para extensibilidad.
+- **NO** cambies `Enmascarador`. El correo y celular se enmascaran igual.
+- **NO** dupliques validaci√≥n en el controlador. Est√° en `ContactoService.Validar`.
+- **NO** a√±adas campo nuevo a `Contacto`. El canal pertenece a `Autorizacion`.
+- **NO** preselecciones `autorizaSms: true`. La Ley 1581 exige consentimiento expreso.
+
+## 5. FAQ
+
+**¬øPor qu√© no hay `enum` para el canal?**  
+Porque agregar un valor al enum requiere migraci√≥n + recompilaci√≥n. Con string, el cambio es solo en la lista `CanalesValidos`.
+
+**¬øY si en el futuro hay 10 canales?**  
+Migrar a `enum` o tabla `Canal`. Para 3, lista est√°tica es m√°s simple.
+
+**¬øD√≥nde se prueba la revocatoria de SMS?**  
+La registra Protecci√≥n de Datos desde otro sistema. Endpoint futuro: `POST /api/contactos/{id}/revocar` con body `{ canal: "sms" }`.
+
+**¬øC√≥mo se relaciona con la ventana de idempotencia?**  
+En el c√≥digo actual, `CrearAsync` no usa ventana de tiempo fija. Usa "ya existe otorga en esta campa√±a para este canal". As√≠, si un usuario re-autoriza tras revocar, se agrega una nueva autorizaci√≥n leg√≠timamente.
 
 ---
 
-## 4. QuÈ NO cambiar
-
-Para conservar la arquitectura actual y evitar introducir modificaciones innecesarias, se deben respetar las siguientes restricciones:
-
-### 4.1. No agregar restricciones CHECK sobre Canal
-
-No agregues una restricciÛn `CHECK` sobre la columna `Canal`.
-
-La columna utiliza un tipo `string` libre intencionalmente para facilitar la incorporaciÛn de nuevos canales sin necesidad de modificar el esquema de la base de datos.
-
-### 4.2. No modificar Enmascarador
-
-No es necesario modificar la clase `Enmascarador`.
-
-El correo electrÛnico y el celular deben continuar enmascar·ndose de la misma manera, independientemente del canal de autorizaciÛn seleccionado.
-
-### 4.3. No duplicar la validaciÛn en el controlador
-
-No agregues validaciones de negocio directamente en `ContactosController`.
-
-La lÛgica de validaciÛn debe permanecer centralizada en:
-
-```text
-ContactoService.Validar()
-```
-
-Esto permite mantener una ˙nica fuente de reglas de negocio y facilita su mantenimiento.
-
-### 4.4. No agregar campos nuevos a Contacto
-
-No agregues un campo adicional a la entidad `Contacto` para identificar el canal.
-
-El canal de comunicaciÛn pertenece a la entidad `Autorizacion`, no al contacto.
-
-Un mismo contacto puede tener diferentes autorizaciones para distintos canales.
-
----
-
-## 5. Criterios de aceptaciÛn
-
-La extensiÛn SMS se considera implementada cuando se cumplen las siguientes condiciones:
-
-- [ ] `sms` est· incluido en `CanalesValidos`.
-- [ ] El backend exige un celular v·lido cuando se autoriza SMS.
-- [ ] El frontend muestra el checkbox SMS.
-- [ ] El estado `autorizaSms` se actualiza correctamente.
-- [ ] El formulario envÌa `sms` dentro del arreglo de canales.
-- [ ] El filtro de audiencia permite seleccionar SMS.
-- [ ] El POST sin celular devuelve HTTP 400.
-- [ ] El GET filtrado por SMS devuelve ˙nicamente contactos con autorizaciÛn SMS vigente.
-- [ ] Todas las pruebas automatizadas pasan.
-- [ ] La prueba manual de registro y filtrado funciona correctamente.
-- [ ] Los cambios quedan registrados en Git.
-
----
-
-## 6. Resultado esperado
-
-Al finalizar esta extensiÛn, el sistema Br˙jula Mercadeo contar· con tres canales de autorizaciÛn:
-
-| Canal | Celular obligatorio | Estado |
-|---|---|---|
-| Correo | No | Soportado |
-| WhatsApp | SÌ | Soportado |
-| SMS | SÌ | Nuevo canal incorporado |
-
-La implementaciÛn reutiliza la arquitectura y las reglas de negocio existentes, evitando cambios innecesarios en la base de datos y manteniendo la separaciÛn de responsabilidades entre backend, frontend y dominio.
-
-**Principio de diseÒo:** agregar nuevos canales debe ser una extensiÛn de la funcionalidad existente, no una modificaciÛn estructural de todo el sistema.
-
----
-
-**Proyecto:** Br˙jula Mercadeo  
-**Identificador:** DS-FS-20261218-yzji  
-**Documento:** GuÌa de extensiÛn  
-**VersiÛn:** 1.0  
-**Estado:** GuÌa de implementaciÛn
+**Proyecto:** Br√∫jula Mercadeo  
+**Documento:** Gu√≠a de extensi√≥n SMS  
+**Versi√≥n:** 1.0

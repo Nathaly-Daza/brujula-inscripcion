@@ -73,9 +73,6 @@ export default function AudienceScreen() {
         >
           Entrar
         </button>
-        <p className="audience-login__hint">
-          Token de demostración:
-        </p>
       </main>
     );
   }
@@ -164,7 +161,11 @@ export default function AudienceScreen() {
                     : '—'}
                 </td>
                 <td>
-                  {new Date(c.ultimaAutorizacionUtc).toLocaleString('es-CO', {
+                  {new Date(
+                    /Z$|[+-]\d{2}:?\d{2}$/.test(c.ultimaAutorizacionUtc)
+                      ? c.ultimaAutorizacionUtc
+                      : c.ultimaAutorizacionUtc + 'Z'
+                  ).toLocaleString('es-CO', {
                     timeZone: 'America/Bogota',
                   })}
                 </td>

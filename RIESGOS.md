@@ -1,159 +1,89 @@
 # Registro de riesgos técnicos — DS-FS-20261218-yzji
 
-## 1. Objetivo
+## Metodología
 
-Este documento identifica, clasifica y registra los principales riesgos técnicos, de seguridad, cumplimiento y negocio asociados al sistema **Brújula Mercadeo**.
+- **Probabilidad:** Baja / Media / Alta
+- **Impacto:** Bajo / Medio / Alto / Crítico
+- **Prioridad:** Probabilidad × Impacto
 
-Su propósito es establecer las medidas de mitigación existentes, identificar posibles vulnerabilidades y definir acciones futuras para reducir la probabilidad de ocurrencia de incidentes y su impacto sobre la operación del sistema.
-
-## 2. Metodología de evaluación
-
-Los riesgos se clasifican utilizando los siguientes criterios:
-
-| Criterio | Clasificación |
-|---|---|
-| **Probabilidad** | Baja / Media / Alta |
-| **Impacto** | Bajo / Medio / Alto / Crítico |
-| **Prioridad** | Resultado de la combinación entre probabilidad e impacto |
-
-La prioridad representa el nivel de atención que requiere cada riesgo, considerando tanto la posibilidad de ocurrencia como sus consecuencias.
-
----
-
-## 3. Matriz de riesgos técnicos
+## Matriz de riesgos técnicos
 
 | # | Riesgo | Probabilidad | Impacto | Mitigación actual | Mitigación futura |
 |---|---|---|---|---|---|
-| R-01 | Regresión de rendimiento: una consulta nueva utiliza `LOWER(Correo)` y vuelve a provocar un escaneo completo de la tabla. | Media | Alto | Índice `UNIQUE` sobre `CorreoNormalizado`. Documentación en `DECISIONES.md`, decisión D-03. | Incorporar pruebas de carga con k6 en CI y alertas sobre cambios en los planes de ejecución SQL. |
-| R-02 | Condición de carrera en solicitudes POST concurrentes: dos operaciones insertan simultáneamente el mismo correo. | Baja | Medio | Captura de `SqlException 2627` y recuperación del contacto existente. Restricción `UNIQUE` en la base de datos. | Implementar `Idempotency-Key` explícita para controlar reintentos de larga duración. |
-| R-03 | Crecimiento de la tabla `Autorizacion`: incremento estimado del 3% mensual, con aproximadamente 430.000 filas adicionales en 12 meses. | Alta | Medio | Índice compuesto `(ContactoId, Canal, FechaUtc)` y paginación mediante Keyset Pagination en GET. | Evaluar particionamiento por año si la tabla supera los 10 millones de registros. |
-| R-04 | Exposición de datos personales en logs: el correo electrónico completo podría aparecer en registros de excepciones. | Baja | Crítico | Los DTOs de respuesta únicamente contienen `CorreoEnmascarado`. No se registra `req.Correo` en los logs. | Incorporar revisión automatizada de logs en CI y un mecanismo de sanitización mediante `ILogger`. |
-| R-05 | Bypass de autenticación simulada: el token público `demo-token-2026` puede ser utilizado por cualquier persona que lo conozca. | Media | Medio | Autenticación simulada documentada en `DECISIONES.md`, decisión D-06. El endpoint GET valida el encabezado correspondiente. | Implementar JWT real y un proveedor de identidad como IdentityServer en producción. |
-| R-06 | Enmascaramiento insuficiente para correos electrónicos de longitud corta. Ejemplo: `ab@correo.com` podría generar `axxxxb@correo.com`. | Baja | Medio | `Enmascarador.EnmascararCorreo` contempla el manejo de longitudes cortas. | Revisar con el responsable de protección de datos (DPO) si el nivel de enmascaramiento actual resulta aceptable. |
-| R-07 | Revocatoria de autorizaciones no implementada. | Baja | Medio | Funcionalidad pendiente documentada en `DECISIONES.md`. | Implementar `POST /api/contactos/{id}/revocar` con autenticación y autorización para el personal responsable de Protección de Datos. |
-| R-08 | Pérdida de información en Docker: ejecutar `docker compose down -v` elimina el volumen de datos. | Baja | Alto | El volumen `brujula_sql_data` tiene nombre explícito y persiste entre ejecuciones normales de los contenedores. | Implementar copias de seguridad automáticas mediante `BACKUP DATABASE`. |
-| R-09 | Configuración incorrecta de CORS en producción. | Media | Medio | CORS restringido a `localhost:5173` durante el desarrollo. | Configurar los orígenes permitidos de acuerdo con cada entorno. |
-| R-10 | Divergencia entre `CorreoNormalizado` y `Correo` por errores en el proceso de normalización. | Baja | Alto | La normalización se realiza en un único punto del flujo: `CrearAsync`. | Incorporar pruebas automatizadas de normalización en CI. |
-| R-11 | Incompatibilidad de versiones entre `dotnet-ef` 10 y runtime 11, generando una advertencia persistente. | Baja | Bajo | Situación documentada como deuda técnica controlada. | Actualizar la herramienta global mediante `dotnet tool update --global dotnet-ef` a una versión 11.x compatible. |
-| R-12 | Contraseña `sa` definida directamente en los tests. | Media | Bajo | Se utiliza una base de datos local de pruebas, sin información real. | Gestionar las credenciales mediante `dotnet user-secrets` o variables de entorno. |
-| R-13 | Ausencia de pruebas de interfaz de usuario end-to-end. | Media | Medio | Las pruebas de Vitest cubren validaciones y envío de formularios. | Incorporar Playwright para automatizar los flujos completos de usuario. |
-| R-14 | Posible problema N+1 en consultas GET con filtros por canal. | Media | Medio | Se realizaron validaciones iniciales con conjuntos de datos pequeños. | Ejecutar pruebas de rendimiento con volúmenes de datos representativos de producción. |
-| R-15 | Exposición innecesaria de correos electrónicos y números celulares en el ChangeTracker de Entity Framework. | Baja | Bajo | Se utiliza `AsNoTracking()` en `ListarAsync`. | Realizar revisiones periódicas de las consultas y del seguimiento de entidades. |
+| R-01 | Regresión de rendimiento: consulta nueva use `LOWER(Correo)` y vuelva a hacer scan | Media | Alto | Índice UNIQUE sobre `CorreoNormalizado` (D-03). Documentado | k6 en CI. Alertas de query plan |
+| R-02 | Condición de carrera en POST concurrente: dos inserts simultáneos del mismo correo | Baja | Medio | `SqlException 2627/2601` capturado con reintento (D-21). UNIQUE en BD | `Idempotency-Key` explícita |
+| R-03 | Crecimiento de `Autorizacion`: 3% mensual, +430K filas en 12 meses | Alta | Medio | Índice `(ContactoId, Canal, FechaUtc)`. Keyset en GET | Particionamiento si > 10M |
+| R-04 | Fuga de datos por logs: `Correo` completo en logs de excepción | Baja | Crítico | DTOs solo `CorreoEnmascarado`. No se loggea `req.Correo` | Sanitizer en `ILogger` |
+| R-05 | Autenticación simulada bypasseada (`demo-token-2026` es público) | Media | Medio | Documentado (D-06). No se imprime en UI. Endpoint GET valida header | JWT real + IdentityServer |
+| R-06 | Enmascarado insuficiente para correos cortos (`ab@correo.com` → `axxxxb@correo.com`) | Baja | Medio | `Enmascarador` maneja longitudes cortas | Revisar con DPO |
+| R-07 | Revocatoria no implementada en pantalla de audiencia | Baja | Medio | Documentado en DECISIONES ("lo que quedó fuera") | Endpoint `POST /api/contactos/{id}/revocar` con auth PD |
+| R-08 | Pérdida de datos en Docker: `docker compose down -v` borra volumen | Baja | Alto | Volumen `brujula_sql_data` nombrado y persistente | Backup automático con `BACKUP DATABASE` |
+| R-09 | CORS mal configurado en producción | Media | Medio | CORS a `localhost:5173` en dev | CORS por entorno |
+| R-10 | `CorreoNormalizado` diverge de `Correo` por bug de normalización | Baja | Alto | Normalización en un solo punto (`CrearAsync`) | Tests de normalización en CI |
+| R-11 | `dotnet-ef` 10 con runtime 11: warning persistente | Baja | Bajo | Deuda controlada | `dotnet tool update --global dotnet-ef` a 11.x |
+| R-12 | Falta de tests E2E | Media | Medio | Vitest cubre validación + envío + accesibilidad | Playwright |
+| R-13 | N+1 queries en GET con filtro canal | Media | Medio | Filtro precomputado en lista de IDs (D-22) | Pruebas con volumen real |
+| R-14 | Correos/celulares en ChangeTracker | Baja | Bajo | `AsNoTracking()` en `ListarAsync` | Revisión periódica |
+| R-15 | Regresión de tests al cambiar reglas (ej: consentimiento) | Media | Bajo | Tests actualizados en Sprint A: `getByRole`, checkbox explícito | Tests paramétricos |
 
----
+## Riesgos de seguridad y cumplimiento (Ley 1581 de 2012)
 
-## 4. Riesgos de seguridad y cumplimiento — Ley 1581 de 2012
-
-Esta sección identifica los riesgos asociados al tratamiento de datos personales y al cumplimiento de los principios establecidos en la Ley 1581 de 2012 de Colombia.
-
-| # | Riesgo | Referencia de cumplimiento | Mitigación actual |
+| # | Riesgo | Cumplimiento | Mitigación |
 |---|---|---|---|
-| S-01 | Imposibilidad de demostrar si existía una autorización en una fecha pasada. | Artículo 9 — Autorización del titular. | Tabla `Autorizacion` con registros de solo adición (*append-only*). El campo `Tipo` permite reconstruir el estado histórico de las autorizaciones. |
-| S-02 | Los datos personales completos viajan al navegador del usuario. | Principio de seguridad. | Enmascaramiento realizado en el servidor. Los DTOs de respuesta no contienen los campos completos de información personal. |
-| S-03 | Las autorizaciones no incluyen la versión de la política aceptada. | Artículo 9 — Autorización del titular. | Cada registro de `Autorizacion` incluye los campos `VersionPolitica` y `Campana`. |
-| S-04 | Los reintentos de solicitudes pueden generar autorizaciones duplicadas. | Principio de finalidad. | Se implementa una ventana de cinco minutos en `CrearAsync` para evitar duplicaciones de autorizaciones del mismo canal. |
-| S-05 | Exposición de datos personales mediante registros de aplicación (logs). | Principio de confidencialidad. | No se registra `req.Correo` en los logs de aplicación. |
+| S-01 | No se puede demostrar autorización en fecha pasada | Art. 9, Ley 1581 | Tabla `Autorizacion` append-only. `Tipo` + `FechaUtc` + `Id` permiten reconstruir estado |
+| S-02 | Datos completos viajan al navegador | Principio de seguridad | Enmascarado en servidor (D-05, D-15) |
+| S-03 | Autorización no incluye versión de política | Art. 9 | Cada `Autorizacion` incluye `VersionPolitica` y `Campana` |
+| S-04 | Reintentos crean autorizaciones duplicadas | Principio de finalidad | Reintento + `canalesYaOtorgados` por campaña en `CrearAsync` |
+| S-05 | Datos personales en logs | Principio de confidencialidad | No se loggea `req.Correo` |
+| S-06 | **Contraseña histórica `sa` en Git**: [credencial anterior expuesta; valor omitido] quedó en commits anteriores | Alta | **Rotada a una credencial local nueva, no publicada** (D-20). Archivos actuales leen de `.env` (ignorado por Git). Documentado | `git filter-repo` para reescribir historial. En producción: rotar por `ALTER LOGIN sa` sin recrear contenedor |
 
-### 4.1. Consideraciones adicionales de cumplimiento
+### Consideraciones adicionales
 
-Las medidas descritas contribuyen a reducir los riesgos asociados al tratamiento de datos personales. Sin embargo, la implementación técnica no reemplaza la revisión jurídica y organizacional necesaria para garantizar el cumplimiento integral de la normativa.
+La implementación técnica no reemplaza la revisión jurídica/organizacional. Se recomienda mantener evidencia verificable de autorizaciones, versiones de política, fechas, canales, solicitudes de consulta/actualización/rectificación/supresión, control de acceso y procedimientos de incidentes.
 
-Se recomienda mantener evidencia verificable de:
-
-- Las autorizaciones otorgadas por los titulares.
-- La versión de la política de tratamiento de datos aceptada.
-- La fecha y el canal mediante el cual se obtuvo la autorización.
-- Las solicitudes de consulta, actualización, rectificación y supresión.
-- Los mecanismos de control de acceso a la información.
-- Los procedimientos de atención de incidentes relacionados con datos personales.
-
----
-
-## 5. Riesgos de negocio
+## Riesgos de negocio
 
 | # | Riesgo | Impacto | Mitigación |
 |---|---|---|---|
-| B-01 | Repetición del incidente ocurrido durante Black Friday, con generación de contactos duplicados y degradación del servicio. | Reputacional y legal. | Aplicación de las mitigaciones técnicas documentadas, restricciones de unicidad, control de concurrencia y pruebas de carga con volúmenes de datos reales. |
-| B-02 | Incorporación de nuevos canales de comunicación, como SMS, que requieran modificaciones en el modelo actual. | Medio. | El documento `GUIA-EXTENSION.md` describe el procedimiento para incorporar nuevos canales, incluyendo SMS. |
-| B-03 | Migración de aproximadamente 1,8 millones de contactos desde el sistema anterior. | Alto. | Actividad fuera del alcance de este corte. Se requiere un plan de migración específico que contemple validación, normalización, integridad y conciliación de registros. |
+| B-01 | Repetición del incidente del Black Friday | Reputacional, legal | Mitigaciones técnicas (D-03, D-08, D-11, D-21) + pruebas de carga reales |
+| B-02 | Nuevos canales de comunicación (SMS) | Medio | `GUIA-EXTENSION.md` documenta cómo agregar SMS |
+| B-03 | Migración de 1.8M contactos | Alto | Fuera de alcance del corte. Requiere plan específico |
 
----
+## Priorización
 
-## 6. Priorización y recomendaciones
+**Alta:**
+- R-01 (regresión rendimiento)
+- R-04 (fuga en logs)
+- R-08 (pérdida de datos Docker)
+- R-10 (divergencia normalización)
+- B-01 (repetición incidente)
+- B-03 (migración 1.8M)
 
-A partir de los riesgos identificados, se establecen las siguientes prioridades de atención:
+**Media:**
+- R-02, R-03, R-05, R-07, R-09, R-12, R-13
 
-### Prioridad alta
+**Baja:**
+- R-06, R-11, R-14, R-15
 
-Riesgos que requieren especial seguimiento debido a su impacto potencial:
+## Plan de seguimiento
 
-- **R-01:** Regresión de rendimiento en consultas SQL.
-- **R-04:** Posible exposición de información personal en logs.
-- **R-10:** Inconsistencias en la normalización de correos.
-- **R-08:** Pérdida de información por eliminación de volúmenes Docker.
-- **B-01:** Repetición del incidente de Black Friday.
-- **B-03:** Migración de aproximadamente 1,8 millones de contactos.
-
-### Prioridad media
-
-Riesgos que requieren seguimiento y mejoras planificadas:
-
-- **R-02:** Condiciones de carrera en solicitudes concurrentes.
-- **R-03:** Crecimiento de la tabla de autorizaciones.
-- **R-05:** Autenticación simulada.
-- **R-07:** Revocatoria de autorizaciones.
-- **R-09:** Configuración de CORS.
-- **R-13:** Ausencia de pruebas end-to-end.
-- **R-14:** Posibles consultas N+1.
-
-### Prioridad baja
-
-Riesgos que cuentan con controles iniciales o cuyo impacto es limitado:
-
-- **R-06:** Enmascaramiento de correos cortos.
-- **R-11:** Advertencia de compatibilidad de herramientas.
-- **R-12:** Credenciales de pruebas.
-- **R-15:** Información personal en el ChangeTracker.
-
-*Nota: Esta clasificación es cualitativa y representa una agrupación inicial para facilitar el seguimiento. No sustituye una matriz cuantitativa de riesgo con valores numéricos definidos.*
-
----
-
-## 7. Plan de seguimiento
-
-Se recomienda realizar revisiones periódicas del registro de riesgos para verificar que las mitigaciones continúen siendo efectivas.
-
-Las actividades sugeridas son:
-
-| Actividad | Objetivo | Frecuencia sugerida |
+| Actividad | Objetivo | Frecuencia |
 |---|---|---|
-| Revisión de consultas SQL e índices. | Prevenir regresiones de rendimiento. | En cada cambio relevante de acceso a datos. |
-| Pruebas de carga. | Validar el comportamiento bajo alta concurrencia. | Antes de campañas de alto tráfico. |
-| Revisión de logs. | Evitar exposición de datos personales. | En cada versión y periódicamente. |
-| Validación de permisos y autenticación. | Reducir accesos no autorizados. | En cada despliegue. |
-| Verificación de copias de seguridad. | Garantizar recuperación de información. | Periódicamente. |
-| Revisión de cumplimiento. | Verificar controles relacionados con datos personales. | Periódicamente y ante cambios normativos. |
-| Actualización de riesgos. | Incorporar nuevos riesgos y cerrar los mitigados. | En cada versión importante. |
+| Revisión de queries e índices | Prevenir regresiones | Cada cambio de acceso a datos |
+| Pruebas de carga | Validar concurrencia | Antes de campañas pico |
+| Revisión de logs | Evitar exposición de datos | Cada versión + periódico |
+| Validación auth/permisos | Reducir accesos no autorizados | Cada despliegue |
+| Verificación de backups | Garantizar recuperación | Periódico |
+| Revisión de cumplimiento | Verificar Ley 1581 | Periódico + cambios normativos |
+| Actualización de riesgos | Incorporar nuevos / cerrar mitigados | Cada versión mayor |
 
----
+## Conclusión
 
-## 8. Conclusión
-
-El registro de riesgos permite identificar los principales puntos de atención del sistema Brújula Mercadeo y establecer medidas preventivas para garantizar su estabilidad, seguridad y continuidad operativa.
-
-El análisis evidencia que los riesgos no se limitan al rendimiento de la aplicación. También incluyen aspectos relacionados con la protección de datos personales, la integridad de la información, la autenticación, la infraestructura y la evolución del negocio.
-
-Las medidas implementadas en este corte reducen varios de los riesgos identificados, especialmente aquellos relacionados con la duplicación de contactos, la normalización de correos y la exposición de información personal.
-
-No obstante, permanecen actividades pendientes que deberán abordarse antes de considerar el sistema preparado para un entorno de producción de alta demanda.
-
-**Estado general:** riesgos identificados, controles iniciales documentados y acciones futuras definidas.
+Las medidas implementadas reducen los riesgos críticos, especialmente duplicación de contactos, normalización de correos y exposición de información personal. Permanecen actividades pendientes antes de producción: autenticación real, secretos en gestor, pruebas de carga con volumen real, backups automáticos.
 
 ---
 
 **Proyecto:** Brújula Mercadeo  
 **Identificador:** DS-FS-20261218-yzji  
-**Documento:** Registro de riesgos técnicos  
 **Versión:** 1.0  
-**Fecha:** Diciembre de 2026  
-**Estado:** Documentado
+**Fecha:** Diciembre de 2026
