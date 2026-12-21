@@ -15,6 +15,7 @@ describe('RegistrationForm', () => {
     fireEvent.change(screen.getByRole('textbox', { name: /correo/i }), {
       target: { value: 'a@b.com' },
     });
+    fireEvent.click(screen.getByRole('checkbox', { name: /correo electrónico/i }));
     fireEvent.click(screen.getByRole('button', { name: /inscribirme/i }));
     await waitFor(() => {
       expect(screen.getByText(/entre 2 y 80 caracteres/i)).toBeTruthy();
@@ -29,7 +30,7 @@ describe('RegistrationForm', () => {
     fireEvent.change(screen.getByRole('textbox', { name: /correo/i }), {
       target: { value: 'ana@test.com' },
     });
-    fireEvent.click(screen.getByLabelText(/whatsapp/i));
+    fireEvent.click(screen.getByRole('checkbox', { name: /whatsapp/i }));
     fireEvent.click(screen.getByRole('button', { name: /inscribirme/i }));
     await waitFor(() => {
       expect(screen.getByText(/celular obligatorio/i)).toBeTruthy();
@@ -44,9 +45,24 @@ describe('RegistrationForm', () => {
     fireEvent.change(screen.getByRole('textbox', { name: /correo/i }), {
       target: { value: 'ana@test.com' },
     });
+    fireEvent.click(screen.getByRole('checkbox', { name: /correo electrónico/i }));
     fireEvent.click(screen.getByRole('button', { name: /inscribirme/i }));
     await waitFor(() => {
       expect(screen.getByText(/gracias/i)).toBeTruthy();
+    });
+  });
+
+  it('muestra error si no se autoriza ningún canal', async () => {
+    render(<RegistrationForm />);
+    fireEvent.change(screen.getByRole('textbox', { name: /nombre/i }), {
+      target: { value: 'Ana Pérez' },
+    });
+    fireEvent.change(screen.getByRole('textbox', { name: /correo/i }), {
+      target: { value: 'ana@test.com' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /inscribirme/i }));
+    await waitFor(() => {
+      expect(screen.getByText(/al menos un canal/i)).toBeTruthy();
     });
   });
 });
